@@ -1,10 +1,10 @@
-# Effect Full-Stack Template
+# Confect Full-Stack Template
 
 A pnpm + Turborepo monorepo for shipping a typed full-stack app quickly, laid out so several coding agents can work in parallel git worktrees without stepping on each other.
 
 | Layer    | Stack                                                                                           |
 | -------- | ----------------------------------------------------------------------------------------------- |
-| Backend  | Convex 1.50, Confect 10.6, Effect 4.1, `@convex-dev/workflow`, `@convex-dev/workos-authkit` |
+| Backend  | Convex 1.52, Confect 11.1, Effect 4.2, `@convex-dev/workflow`, `@convex-dev/workos-authkit` |
 | Frontend | Vite 8, React 19 + React Compiler, TanStack Router + Form, `@confect/react`, `@effect/atom-react` |
 | Auth     | WorkOS AuthKit (hosted sign-in, webhook-synced users)                                          |
 | UI       | Tailwind CSS 4, shadcn (`base-vega` style on Base UI), Sonner, lucide                          |
@@ -26,7 +26,7 @@ Versions are pinned in `pnpm-workspace.yaml` catalogs.
 Prerequisites: Node 24 (`.nvmrc`), pnpm 12, a Convex account (`pnpm dlx convex login`), and the [WorkOS CLI](https://github.com/workos/cli) (`workos` on your `PATH`).
 
 ```bash
-gh repo create my-app --template daguttt/effect-fullstack-template --private --clone
+gh repo create my-app --template daguttt/confect-fullstack-template --private --clone
 cd my-app
 pnpm bootstrap:main -- --team <convex-team-slug> --project my-app
 ```

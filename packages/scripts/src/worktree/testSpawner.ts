@@ -68,14 +68,14 @@ const recordedSpawnerLayer = (
 
         const stdout = bytes(response.stdout ?? '');
         const stderr = bytes(response.stderr ?? '');
+        const code = Spawner.ExitCode(response.exitCode ?? 0);
         const result = response.spawnError
           ? Effect.fail(response.spawnError)
           : Effect.succeed(
               Spawner.makeHandle({
                 pid: Spawner.ProcessId(1),
-                exitCode: Effect.succeed(
-                  Spawner.ExitCode(response.exitCode ?? 0)
-                ),
+                exitCode: Effect.succeed(code),
+                exitStatus: Effect.succeed({ _tag: 'Exited', code }),
                 isRunning: Effect.succeed(false),
                 kill: () => Effect.void,
                 stdin: Sink.drain,

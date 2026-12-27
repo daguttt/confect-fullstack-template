@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "engines": {
-    "node": ">=24.22.2 <25"
+    "node": ">=24.24.0 <25"
   },
   "type": "module",
   "imports": {
@@ -35,9 +35,9 @@
     "@repo/ui": "workspace:*",
     "@t3-oss/env-core": "catalog:",
     "@tailwindcss/vite": "catalog:frontend",
-    "@tanstack/react-form": "1.33.5",
-    "@tanstack/react-router": "1.170.46",
-    "@tanstack/react-router-devtools": "1.167.3",
+    "@tanstack/react-form": "1.33.6",
+    "@tanstack/react-router": "1.171.0",
+    "@tanstack/react-router-devtools": "1.167.5",
     "@uidotdev/usehooks": "2.4.1",
     "@workos-inc/authkit-js": "0.20.5",
     "@workos-inc/authkit-react": "0.16.3",
@@ -51,11 +51,11 @@
     "tailwind-merge": "catalog:frontend"
   },
   "devDependencies": {
-    "@babel/core": "7.29.13",
+    "@babel/core": "7.29.16",
     "@convex-dev/workflow": "0.4.10",
     "@locator/babel-jsx": "0.5.1",
-    "@rolldown/plugin-babel": "0.3.1",
-    "@tanstack/router-plugin": "1.169.0",
+    "@rolldown/plugin-babel": "0.3.2",
+    "@tanstack/router-plugin": "1.170.1",
     "@testing-library/react": "catalog:frontend",
     "@types/babel__core": "7.20.5",
     "@types/node": "catalog:",

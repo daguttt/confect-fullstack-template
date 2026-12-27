@@ -15,9 +15,6 @@ import * as Authentication from '#modules/authentication';
 import { App } from './App';
 import { env } from './env';
 
-// Validate environment variables
-void env;
-
 const convex = new ConvexReactClient(env.VITE_CONVEX_URI, {
   initialAuthTokenReuse: true,
 });

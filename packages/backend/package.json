@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "engines": {
-    "node": ">=24.22.2 <25"
+    "node": ">=24.24.0 <25"
   },
   "type": "module",
   "imports": {
@@ -50,10 +50,10 @@
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
     "@typescript/native": "catalog:",
-    "convex-test": "0.0.71",
+    "convex-test": "0.0.76",
     "oxlint": "catalog:",
     "typescript": "catalog:",
-    "vite": "8.3.8",
+    "vite": "8.4.4",
     "vitest": "catalog:"
   }
 }

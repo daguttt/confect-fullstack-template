@@ -6,6 +6,7 @@ import * as Predicate from 'effect/Predicate';
 
 import refs from './_generated/refs';
 import { DatabaseWriter } from './_generated/services';
+import usersTable from './_generated/tables/users';
 import * as Authentication from './modules/authentication';
 import * as Users from './modules/users';
 import * as TestConfect from './test.setup';
@@ -38,7 +39,7 @@ const seedUser = Effect.fn('seedUser')(function* (args: {
 }) {
   const writer = yield* DatabaseWriter;
 
-  return yield* writer.table('users').insert({
+  return yield* writer.table(usersTable).insert({
     externalId: args.externalId,
     identityTokenIdentifier: `seed|${args.externalId}`,
     email: args.email,

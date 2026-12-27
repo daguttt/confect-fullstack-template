@@ -1,4 +1,3 @@
-import { FunctionImpl, GroupImpl } from '@confect/server';
 import * as Clock from 'effect/Clock';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
@@ -6,8 +5,9 @@ import * as Layer from 'effect/Layer';
 import * as Predicate from 'effect/Predicate';
 
 import refs from './_generated/refs';
-import databaseSchema from './_generated/schema';
+import { FunctionImpl, GroupImpl } from './_generated/server';
 import { DatabaseWriter, Scheduler } from './_generated/services';
+import usersTable from './_generated/tables/users';
 import RequireUserIdentity from './middleware/RequireUserIdentity.impl';
 import * as Authentication from './modules/authentication';
 import * as Users from './modules/users';
@@ -19,7 +19,7 @@ import usersSpec from './users.spec';
 // -*******************************************************************************-
 
 /** Answers null until the WorkOS webhook has synced the signed-in person. */
-const meImpl = FunctionImpl.make(databaseSchema, usersSpec, 'me', () =>
+const meImpl = FunctionImpl.make(usersSpec, 'me', () =>
   Effect.gen(function* () {
     const identity = yield* Authentication.CurrentUserIdentity;
 
@@ -34,21 +34,18 @@ const meImpl = FunctionImpl.make(databaseSchema, usersSpec, 'me', () =>
 // -*******************************************************************************-
 
 const getOneByIdentityTokenIdentifierImpl = FunctionImpl.make(
-  databaseSchema,
   usersSpec,
   'getOneByIdentityTokenIdentifier',
   (args) => Users.getOneByIdentityTokenIdentifier(args.identityTokenIdentifier)
 );
 
 const getOneByExternalIdImpl = FunctionImpl.make(
-  databaseSchema,
   usersSpec,
   'getOneByExternalId',
   (args) => Users.getOneByExternalId(args.externalId)
 );
 
 const upsertFromWorkOSImpl = FunctionImpl.make(
-  databaseSchema,
   usersSpec,
   'upsertFromWorkOS',
   (args) =>
@@ -98,7 +95,7 @@ const upsertFromWorkOSImpl = FunctionImpl.make(
 
       if (!targetUser) {
         const createdUserId = yield* writer
-          .table('users')
+          .table(usersTable)
           .insert(createUserDto)
           .pipe(Effect.catchTag('DocumentEncodeError', Effect.die));
 
@@ -111,7 +108,7 @@ const upsertFromWorkOSImpl = FunctionImpl.make(
       }
 
       yield* writer
-        .table('users')
+        .table(usersTable)
         .patch(targetUser._id, { ...createUserDto, deletedAt: undefined })
         .pipe(
           Effect.catchTag(
@@ -130,7 +127,6 @@ const upsertFromWorkOSImpl = FunctionImpl.make(
 );
 
 const softDeleteByExternalIdImpl = FunctionImpl.make(
-  databaseSchema,
   usersSpec,
   'softDeleteByExternalId',
   (args) =>
@@ -145,7 +141,7 @@ const softDeleteByExternalIdImpl = FunctionImpl.make(
       const now = yield* Clock.currentTimeMillis;
 
       yield* writer
-        .table('users')
+        .table(usersTable)
         .patch(user._id, { deletedAt: now })
         .pipe(
           Effect.catchTag(
@@ -159,7 +155,6 @@ const softDeleteByExternalIdImpl = FunctionImpl.make(
 );
 
 const notifyInvalidWorkOSUserSchemaImpl = FunctionImpl.make(
-  databaseSchema,
   usersSpec,
   'notifyInvalidWorkOSUserSchema',
   (args) =>
@@ -173,7 +168,7 @@ const notifyInvalidWorkOSUserSchemaImpl = FunctionImpl.make(
 // API
 // -*******************************************************************************-
 
-export default GroupImpl.make(databaseSchema, usersSpec).pipe(
+export default GroupImpl.make(usersSpec).pipe(
   Layer.provide(meImpl),
   Layer.provide(getOneByIdentityTokenIdentifierImpl),
   Layer.provide(getOneByExternalIdImpl),
