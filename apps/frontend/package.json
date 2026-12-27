@@ -37,7 +37,6 @@
     "@tailwindcss/vite": "catalog:frontend",
     "@tanstack/react-form": "1.33.6",
     "@tanstack/react-router": "1.171.0",
-    "@tanstack/react-router-devtools": "1.167.5",
     "@uidotdev/usehooks": "2.4.1",
     "@workos-inc/authkit-js": "0.20.5",
     "@workos-inc/authkit-react": "0.16.3",
