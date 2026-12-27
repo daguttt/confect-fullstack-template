@@ -28,9 +28,62 @@ jobs:
       - run: pnpm format:check:all
       - run: pnpm lint
       - run: pnpm typecheck:all
-      - run: pnpm exec tsc --noEmit -p packages/backend/src/convex/tsconfig.json
       - run: pnpm test:run:all
       - run: pnpm build
         env:
           VITE_CONVEX_URI: https://example.convex.cloud
           VITE_WORKOS_CLIENT_ID: client_template_ci
+
+  wire-contract:
+    name: Wire contract
+    # Only a pull request has a base branch to compare with.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: head
+
+      # The code tabs running the base branch's build call.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.base_ref }}
+          path: base
+
+      - uses: pnpm/action-setup@d9184bf108216479bc5a137cc391f4d7b14c870b # v6.1.0
+        with:
+          package_json_file: head/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: head/.nvmrc
+          cache: pnpm
+          cache-dependency-path: |
+            head/pnpm-lock.yaml
+            base/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: head
+      - run: pnpm install --frozen-lockfile
+        working-directory: base
+
+      # This branch's generator writes both contracts, so the base branch needs
+      # neither the files nor the `wire-contract:generate` script of its own.
+      - name: Build both contracts
+        run: |
+          cp head/packages/backend/vitest.wire-contract.config.ts base/packages/backend/
+          cp head/packages/backend/src/confect/wireContract.generate.ts base/packages/backend/src/confect/
+          WIRE_CONTRACT_OUT="$RUNNER_TEMP/base-contract.json" pnpm --dir base/packages/backend exec vitest run --config vitest.wire-contract.config.ts
+          WIRE_CONTRACT_OUT="$RUNNER_TEMP/head-contract.json" pnpm --dir head/packages/backend exec vitest run --config vitest.wire-contract.config.ts
+
+      # Warns until the repository variable WIRE_CONTRACT_ENFORCED is true. The
+      # check reads a base branch without a retirements file as having none.
+      - name: Compare the contracts
+        run: >-
+          pnpm --dir head -F @repo/scripts wire-contract:check
+          --base-contract "$RUNNER_TEMP/base-contract.json"
+          --head-contract "$RUNNER_TEMP/head-contract.json"
+          --base-retirements "$GITHUB_WORKSPACE/base/packages/backend/wire-contract.retirements.json"
+        env:
+          WIRE_CONTRACT_ENFORCED: ${{ vars.WIRE_CONTRACT_ENFORCED || 'false' }}

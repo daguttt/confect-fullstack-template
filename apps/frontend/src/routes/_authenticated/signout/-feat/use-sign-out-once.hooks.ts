@@ -22,6 +22,19 @@ export function useSignOutOnce(): void {
     if (hasStartedSignOutRef.current) return;
 
     hasStartedSignOutRef.current = true;
-    signOut({ returnTo: getSignOutCallbackUrl() });
+    const returnTo = getSignOutCallbackUrl();
+    // WorkOS returns a sign-out only to a registered Sign-out URI or the
+    // homepage, both on localhost for a worktree. On its Tailscale Serve
+    // address the session ends in the background and the page goes to the
+    // callback itself.
+    const isOnTailnetDevServer =
+      import.meta.env.DEV && window.location.hostname.endsWith('.ts.net');
+    if (isOnTailnetDevServer) {
+      void signOut({ returnTo, navigate: false })
+        .catch(() => undefined)
+        .then(() => window.location.assign(returnTo));
+      return;
+    }
+    signOut({ returnTo });
   }, [signOut]);
 }

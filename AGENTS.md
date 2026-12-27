@@ -1,6 +1,6 @@
 # Project
 
-A full-stack TypeScript monorepo: Convex + Confect + Effect v4 on the backend (`packages/backend`), Vite + React 19 + TanStack Router on the frontend (`apps/frontend`), WorkOS AuthKit for identity, shared shadcn/Base UI components (`packages/ui`), and worktree tooling (`packages/scripts`). Types flow from the backend's Confect specs to the frontend without hand-written copies.
+A full-stack TypeScript monorepo: Convex + Confect + Effect v4 on the backend (`packages/backend`), Vite + React 19 + TanStack Router on the frontend (`apps/frontend`), WorkOS AuthKit for identity, shared shadcn/Base UI components (`packages/ui`), a new-build reload prompt (`packages/app-updates`), and worktree tooling (`packages/scripts`). Types flow from the backend's Confect specs to the frontend without hand-written copies.
 
 The app has no users yet. Schema changes need no migrations; hard data resets are fine.
 
@@ -15,7 +15,7 @@ The app has no users yet. Schema changes need no migrations; hard data resets ar
 
 ### Effect code
 
-- Before writing Effect code, run `pnpm dlx opensrc path effect --cwd packages/backend` and read `LLMS.md` two directories up from the printed path (`../../LLMS.md`) for idiomatic usage, tests, module structure, and API design.
+- Before writing any Effect code, read `packages/backend/node_modules/effect/AGENTS.md`, Effect's guide for the installed version, and the `ai-docs/` examples it links to, for idiomatic usage, tests, module structure, and API design.
 
 ## Working in linked git worktrees
 
@@ -50,6 +50,7 @@ This repo uses a single-context domain documentation layout. See `docs/agents/do
 - Keep the `Dto` suffix for payloads that name a write, with the verb in front (`UpdateUserDto`, `StartExampleWorkflowDto`); read and response shapes use projection nouns instead (`UserDetail`, `RunSummary`). Keep the `Schema` suffix for values something consumes as a schema, such as `UsersTableSchema` or `StartExampleWorkflowFormStandardSchema`.
 - Resolve state immutably: a ternary for simple cases, a value- or Effect-returning IIFE instead of `let` for multi-statement branches.
 - Keep logic inline in the function that uses it. A helper earns extraction when it has a **third** caller or when it turns an `else` branch into an early-return guard.
+- Sort with an Effect `Order`, never an inline comparator or `localeCompare`. Text a person reads uses `DisplayString` from `@repo/backend/shared/orders`, through `Order.mapInput` for a record's name or title; machine keys such as ids and slugs use `Order.String`; numbers and timestamps use `Order.Number`, wrapped in `Order.flip` for newest or largest first. Tie-breaks join with `Order.combine`.
 - Tests assert observable behaviour through the subject's public interface. A tautological test, one that restates the subject's own source or configuration and passes whenever the file exists, proves nothing and is deleted.
 
 ### Backend

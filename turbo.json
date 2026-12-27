@@ -18,7 +18,12 @@
     },
     "@repo/frontend#build": {
       "dependsOn": ["^build"],
-      "env": ["VITE_CONVEX_URI", "VITE_WORKOS_CLIENT_ID", "VITE_PR_PREVIEW"],
+      "env": [
+        "VERCEL_DEPLOYMENT_ID",
+        "VERCEL_GIT_COMMIT_SHA",
+        "VITE_CONVEX_URI",
+        "VITE_WORKOS_CLIENT_ID"
+      ],
       "outputs": ["dist/**", "build/**"],
       "inputs": ["$TURBO_DEFAULT$", ".env.local"]
     },
@@ -36,8 +41,14 @@
       "persistent": true,
       "outputs": []
     },
+    // Runs nothing; links each package's hash to its dependencies' sources.
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    // Waits on no other package's tests, yet reruns when a dependency's source changes.
     "test:run": {
-      "dependsOn": ["^test:run"],
+      "dependsOn": ["transit"],
+      "passThroughEnv": ["VITEST_MAX_WORKERS"],
       "outputs": []
     },
     "typecheck": {

@@ -12,6 +12,7 @@
   ],
   "exports": {
     ".": "./src/index.ts",
+    "./testing": "./src/testing.ts",
     "./styles": "./src/index.css"
   },
   "imports": {
@@ -23,7 +24,7 @@
     "dev:start": "vite",
     "test": "vitest",
     "test:run": "vitest run",
-    "typecheck": "tsc -b --noEmit",
+    "typecheck": "tsc -b --noEmit --checkers 1",
     "lint": "pnpm -w exec oxlint packages/ui",
     "lint:fix": "pnpm -w exec oxlint --fix packages/ui",
     "format:check": "pnpm -w exec prettier --check \"packages/ui/**/*.{ts,tsx,html,js,jsx,jsonc,json,astro,mdx}\"",

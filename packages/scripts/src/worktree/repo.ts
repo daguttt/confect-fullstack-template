@@ -127,7 +127,7 @@ const listWorktreePaths = Effect.fn('listWorktreePaths')(
   }
 );
 
-const portHasListener = (port: Domain.Port) =>
+const portHasListener = (port: Domain.Port, host = 'localhost') =>
   Effect.callback<boolean, RepoError>((resume) => {
     const server = net.createServer();
 
@@ -143,17 +143,23 @@ const portHasListener = (port: Domain.Port) =>
       );
     });
 
-    server.listen({ host: 'localhost', port }, () => {
+    server.listen({ host, port }, () => {
       server.close(() => resume(Effect.succeed(false)));
     });
   });
 
-/** Probes upward from `candidate` until a port with no listener is found. */
+/**
+ * Probes upward from `candidate` until a port with no listener is found. It
+ * probes 127.0.0.1, where the frontend listens and Tailscale Serve proxies,
+ * and skips `reserved` ports.
+ */
 const findAvailablePort = Effect.fn('findAvailablePort')(function* (
-  candidate: Domain.Port
+  candidate: Domain.Port,
+  reserved: ReadonlySet<number>
 ): Effect.fn.Return<Domain.Port, RepoError> {
   for (let port = candidate; port <= Domain.MAX_PORT; port += 1) {
-    if (!(yield* portHasListener(port))) {
+    if (reserved.has(port)) continue;
+    if (!(yield* portHasListener(port, '127.0.0.1'))) {
       return port;
     }
   }

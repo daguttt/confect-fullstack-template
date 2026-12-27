@@ -222,7 +222,6 @@ const preparePreview = Effect.fn('preparePreview')(function* (
   yield* envFile.upsert(envPath, [
     ['VITE_CONVEX_URI', convexUrl],
     ['VITE_WORKOS_CLIENT_ID', environment.clientId],
-    ['VITE_PR_PREVIEW', 'true'],
   ]);
   return { reference, convexUrl, expiresAt, clientId: environment.clientId };
 }, CommandEnvironment.without(UNSET_KEYS));
@@ -243,8 +242,8 @@ const configurePreview = Effect.fn('configurePreview')(function* (
   const workos = yield* WorkosCli.WorkosCli;
   yield* workos.configureAuthKit(
     {
-      redirectUri: `${origin}/callback`,
-      corsOrigin: origin,
+      redirectUris: [`${origin}/callback`],
+      corsOrigins: [origin],
       homepageUrl: `${origin}/signout-callback`,
     },
     state.environment.apiKey

@@ -10,12 +10,14 @@ import * as ConvexPlatform from './convexPlatform.ts';
 import * as EnvFile from './envFile.ts';
 import * as Lock from './lock.ts';
 import type * as Repo from './repo.ts';
+import * as TailscaleCli from './tailscaleCli.ts';
 import * as WorkosApi from './workosApi.ts';
 import * as WorkosCli from './workosCli.ts';
 
 export {
   fakeConvexCli,
   fakeConvexPlatform,
+  fakeTailscaleCli,
   fakeWorkosApi,
   fakeWorkosCli,
   unlockedRegistry,
@@ -78,6 +80,23 @@ const fakeWorkosCli = (
     envRemove: () => Effect.void,
     envList: Effect.succeed([]),
     configureAuthKit: () => Effect.void,
+    ...overrides,
+  });
+
+/** Defaults to a machine without Tailscale. */
+const fakeTailscaleCli = (
+  overrides: Partial<TailscaleCli.TailscaleCli['Service']> = {}
+): TailscaleCli.TailscaleCli['Service'] =>
+  TailscaleCli.TailscaleCli.of({
+    tailnetHost: Effect.fail(
+      new TailscaleCli.TailscaleCliError({
+        message: 'The Tailscale CLI is not installed.',
+      })
+    ),
+    serve: () => Effect.void,
+    serveRoute: () => Effect.succeed('none'),
+    servedPorts: Effect.succeed(new Set()),
+    serveOff: () => Effect.void,
     ...overrides,
   });
 

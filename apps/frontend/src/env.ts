@@ -21,9 +21,9 @@ export const env = {
   DEV: validatedEnv.DEV,
   PROD: validatedEnv.PROD,
   MODE: validatedEnv.MODE,
-  VITE_PR_PREVIEW: validatedEnv.VITE_PR_PREVIEW,
   VITE_CONVEX_URI: validatedEnv.VITE_CONVEX_URI,
   VITE_WORKOS_CLIENT_ID: validatedEnv.VITE_WORKOS_CLIENT_ID,
+  VITE_BUILD_ID: validatedEnv.VITE_BUILD_ID,
 };
 
 export const IS_PROD = env.PROD;

@@ -1,8 +1,5 @@
 export { APP_NAME } from './app-name.constant';
-export {
-  DefaultRouteErrorComponent,
-  getErrorMessage,
-} from './default-route-error-screen.components';
+export { DefaultRouteErrorComponent } from './default-route-error-screen.components';
 export { FormDialog } from './form-dialog.components';
 export { GlobalSpinner } from './global-spinner.components';
 export { NavLinkButton } from './nav-link-button.components';

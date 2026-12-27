@@ -12,6 +12,7 @@ import * as EnvFile from './envFile.ts';
 import * as Lifecycle from './lifecycle/index.ts';
 import * as Lock from './lock.ts';
 import * as Repo from './repo.ts';
+import * as TailscaleCli from './tailscaleCli.ts';
 import * as WorkosApi from './workosApi.ts';
 import * as WorkosCli from './workosCli.ts';
 
@@ -24,7 +25,7 @@ const setup = Command.make(
   })
 ).pipe(
   Command.withDescription(
-    'Provision the isolated Convex deployment and WorkOS environment for this linked worktree.'
+    'Provision the isolated Convex deployment and WorkOS environment for this linked worktree, and its Tailscale Serve address when this machine is on a tailnet.'
   )
 );
 
@@ -33,7 +34,8 @@ const liveLayer = Layer.mergeAll(
   Lock.WorkosRegistryLock.layer,
   WorkosCli.WorkosCli.layer,
   WorkosApi.WorkosApi.layer.pipe(Layer.provide(NodeHttpClient.layerUndici)),
-  ConvexCli.ConvexCli.layer
+  ConvexCli.ConvexCli.layer,
+  TailscaleCli.TailscaleCli.layer
 ).pipe(Layer.provideMerge(NodeServices.layer));
 
 const program = Command.runWith(setup, { version: '1.0.0' })(

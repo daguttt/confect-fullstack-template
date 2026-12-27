@@ -6,12 +6,6 @@ import { useAuth } from '@workos-inc/authkit-react';
 import * as CommonUI from '#modules/common-ui';
 
 export const Route = createFileRoute('/_auth-public/signin/')({
-  errorComponent: ({ error }) => (
-    <p>
-      Something went wrong: {CommonUI.getErrorMessage(error) ?? 'Unknown error'}
-    </p>
-  ),
-
   component: RouteComponent,
 });
 

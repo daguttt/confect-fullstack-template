@@ -6,5 +6,9 @@
     "skills": {
       "agents": ["cursor", "codex", "claude-code"]
     }
+  },
+  "codegen": {
+    "staticApi": true,
+    "staticDataModel": true
   }
 }

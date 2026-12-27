@@ -43,9 +43,9 @@ const SEED_BODY = JSON.stringify({
 const NO_ENVIRONMENTS_BODY =
   '{"error":{"code":"no_environments","message":"No environments configured. Run `workos env add` to get started."}}';
 
-const AUTHKIT_CONFIGURATION = {
-  redirectUri: 'http://localhost:5175/callback',
-  corsOrigin: 'http://localhost:5175',
+const AUTHKIT_CONFIGURATION: WorkosCli.ConfigureAuthKitDto = {
+  redirectUris: ['http://localhost:5175/callback'],
+  corsOrigins: ['http://localhost:5175'],
   homepageUrl: 'http://localhost:5175/signout-callback',
 };
 
@@ -317,12 +317,16 @@ describe('configureAuthKit', () => {
 
   const seeded = () => runConfigureAuthKit({ stdout: SEED_BODY });
 
-  it.each(['redirectUri', 'corsOrigin', 'homepageUrl'] as const)(
+  it.each([
+    ['redirect URI', { redirectUris: [''] }],
+    ['CORS origin', { corsOrigins: [''] }],
+    ['homepage URL', { homepageUrl: '' }],
+  ] as const)(
     'rejects an empty %s before invoking the CLI',
-    async (field) => {
+    async (_, empty) => {
       const { outcome, invocations, seedFile } = await runConfigureAuthKit(
         { stdout: SEED_BODY },
-        { ...AUTHKIT_CONFIGURATION, [field]: '' }
+        { ...AUTHKIT_CONFIGURATION, ...empty }
       );
 
       expect(outcome._tag).toBe('Failure');

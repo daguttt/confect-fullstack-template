@@ -1,0 +1,62 @@
+{
+  "name": "@repo/app-updates",
+  "version": "0.0.0",
+  "description": "Notices a newer build of a Vite app and offers a reload",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.24.0 <25"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./vite": "./src/vite.ts",
+    "./events": "./src/app-update-events.ts",
+    "./styles": "./src/index.css"
+  },
+  "scripts": {
+    "test": "vitest",
+    "test:run": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit --checkers 1",
+    "lint": "pnpm -w exec oxlint packages/app-updates",
+    "lint:fix": "pnpm -w exec oxlint --fix packages/app-updates",
+    "format:check": "pnpm -w exec prettier --check \"packages/app-updates/**/*.{ts,tsx,css,json}\"",
+    "format:write": "pnpm -w exec prettier --write \"packages/app-updates/**/*.{ts,tsx,css,json}\" --cache --cache-strategy content --cache-location packages/app-updates/node_modules/.cache/prettier/format-write"
+  },
+  "peerDependencies": {
+    "@effect/atom-react": "4.2.1",
+    "convex": "^1.51.0",
+    "effect": "^4.2.1",
+    "lucide-react": "^1.14.0",
+    "react": "^19.2.1",
+    "vite": "^8.0.0"
+  },
+  "dependencies": {
+    "@confect/core": "catalog:",
+    "@repo/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "@effect/atom-react": "catalog:",
+    "@testing-library/react": "catalog:frontend",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:frontend",
+    "@types/react-dom": "catalog:frontend",
+    "@typescript/native": "catalog:",
+    "convex": "catalog:",
+    "effect": "catalog:",
+    "jsdom": "catalog:frontend",
+    "lucide-react": "catalog:frontend",
+    "react": "catalog:frontend",
+    "react-dom": "catalog:frontend",
+    "typescript": "catalog:",
+    "vite": "catalog:frontend",
+    "vitest": "catalog:"
+  },
+  "peerDependenciesMeta": {
+    "vite": {
+      "optional": true
+    }
+  }
+}

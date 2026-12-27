@@ -15,6 +15,7 @@ import * as EnvFile from './envFile.ts';
 import * as Lifecycle from './lifecycle/index.ts';
 import * as Lock from './lock.ts';
 import * as Repo from './repo.ts';
+import * as TailscaleCli from './tailscaleCli.ts';
 import * as WorkosCli from './workosCli.ts';
 
 const LOG_PREFIX = '[teardown-worktree]';
@@ -65,7 +66,7 @@ const teardown = Command.make(
   })
 ).pipe(
   Command.withDescription(
-    "Delete this linked worktree's Convex deployment, forget its WorkOS environment and delete its .env.local."
+    "Stop this linked worktree's Tailscale Serve address, delete its Convex deployment, forget its WorkOS environment and delete its .env.local."
   ),
   Command.withExamples([
     {
@@ -123,7 +124,8 @@ const liveLayer = Layer.mergeAll(
   WorkosCli.WorkosCli.layer,
   ConvexPlatform.ConvexPlatform.layer.pipe(
     Layer.provide(NodeHttpClient.layerUndici)
-  )
+  ),
+  TailscaleCli.TailscaleCli.layer
 ).pipe(Layer.provideMerge(NodeServices.layer));
 
 const program = Command.runWith(Command.withSubcommands(teardown, [gc]), {

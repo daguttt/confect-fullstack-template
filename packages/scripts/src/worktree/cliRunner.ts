@@ -1,5 +1,5 @@
 /**
- * Subprocess execution shared by the WorkOS and Convex CLI wrappers.
+ * Subprocess execution shared by the WorkOS, Convex and Tailscale CLI wrappers.
  *
  * Commands are always spawned from an argument array, never a shell string.
  * Secret-bearing arguments and environment values retain their redaction

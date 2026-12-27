@@ -68,9 +68,12 @@ The workflow does not change the project's separate Git integration.
 
 Vercel returns the actual generated URL. The final setup command registers
 `<url>/callback`, the CORS origin, and `<url>/signout-callback` as WorkOS's app
-homepage. This reuses the worktree logout fallback. `VITE_PR_PREVIEW=true`
-turns on AuthKit's dev mode, because a generated Vercel host cannot share
-WorkOS's session cookies. It does not change Vite's production build mode.
+homepage. This reuses the worktree logout fallback. A preview
+signs in as deployed builds do: its prebuilt routes send `/user_management/*`
+to the PR's own backend, which keeps the refresh token in an HttpOnly cookie
+([ADR 0006](adr/0006-renew-sign-in-through-the-apps-own-host.md)). The last
+step fails the run if the backend does not answer there. The other routes copy
+`apps/frontend/vercel.json`; change both together.
 
 Runs for the same PR are serialized and are not canceled mid-provisioning.
 Rerun a failed workflow to recover saved credentials and complete setup. A

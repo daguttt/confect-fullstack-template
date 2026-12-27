@@ -13,6 +13,7 @@ import * as Schema from 'effect/Schema';
 export {
   DEV_SERVER_PORT_RANGE_SIZE,
   DEV_SERVER_PORT_START,
+  FRONTEND_TAILNET_HOST_KEY,
   MAX_PORT,
   MIN_PORT,
   WORKOS_ENV_NAME_KEY,
@@ -140,6 +141,12 @@ const derivePortCandidate = (worktreeId: string) => {
  * about who provisioned them.
  */
 const WORKOS_ENV_NAME_KEY = 'WORKOS_LOCAL_ENV_NAME';
+
+/**
+ * Saved in the root `.env.local` once setup serves the frontend on the
+ * tailnet, so teardown knows to stop it and Vite prints the address.
+ */
+const FRONTEND_TAILNET_HOST_KEY = 'FRONTEND_TAILNET_HOST';
 
 /** A live worktree and the WorkOS profile its `.env.local` names. */
 type WorktreeClaim = {

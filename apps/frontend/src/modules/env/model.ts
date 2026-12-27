@@ -13,13 +13,12 @@ const isValidUrl = Schema.makeFilter((value: string) =>
 );
 
 export const clientSchema = {
-  VITE_PR_PREVIEW: Schema.toStandardSchemaV1(
-    Schema.UndefinedOr(Schema.Literals(['true', 'false']))
-  ),
   VITE_CONVEX_URI: Schema.toStandardSchemaV1(Schema.String.check(isValidUrl)),
   VITE_WORKOS_CLIENT_ID: Schema.toStandardSchemaV1(
     Schema.String.check(Schema.isStartingWith('client_'))
   ),
+  /** `vite.config.ts` sets it on Vercel builds. Dev servers and local builds have none. */
+  VITE_BUILD_ID: Schema.toStandardSchemaV1(Schema.UndefinedOr(Schema.String)),
   VITE_DEV_SERVER_PORT: Schema.toStandardSchemaV1(
     Schema.UndefinedOr(
       Schema.FiniteFromString.pipe(
@@ -29,5 +28,15 @@ export const clientSchema = {
         )
       )
     )
+  ),
+} as const;
+
+/** Vercel system variables `vite.config.ts` derives `VITE_BUILD_ID` from. */
+export const buildSchema = {
+  VERCEL_GIT_COMMIT_SHA: Schema.toStandardSchemaV1(
+    Schema.UndefinedOr(Schema.String)
+  ),
+  VERCEL_DEPLOYMENT_ID: Schema.toStandardSchemaV1(
+    Schema.UndefinedOr(Schema.String)
   ),
 } as const;

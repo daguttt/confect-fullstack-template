@@ -4,20 +4,33 @@ import { StrictMode } from 'react';
 
 import { RegistryProvider } from '@effect/atom-react';
 import { AuthKitProvider } from '@workos-inc/authkit-react';
-import { ConvexProviderWithAuth, ConvexReactClient } from 'convex/react';
+import { ConvexProviderWithAuth } from 'convex/react';
 import { Duration } from 'effect';
 import { createRoot } from 'react-dom/client';
 
 import { Toaster, tw, useIsMobile } from '@repo/ui';
 
+import * as AppUpdates from '#modules/app-updates';
 import * as Authentication from '#modules/authentication';
+import * as CommonUI from '#modules/common-ui';
+import * as ConfectClient from '#modules/confect-client';
 
 import { App } from './App';
 import { env } from './env';
 
-const convex = new ConvexReactClient(env.VITE_CONVEX_URI, {
-  initialAuthTokenReuse: true,
-});
+const convex = ConfectClient.getConvexClient();
+
+// A build calls AuthKit's API on its own host, which keeps the refresh token
+// in an HttpOnly cookie no page script can read. The dev server keeps it in
+// localStorage, on localhost and on a tailnet address alike.
+const authKitApi = import.meta.env.DEV
+  ? { devMode: true }
+  : {
+      devMode: false,
+      apiHostname: window.location.hostname,
+      port: window.location.port ? Number(window.location.port) : undefined,
+      https: window.location.protocol === 'https:',
+    };
 
 /*
   Sonner takes a single position rather than a media query, so the mobile
@@ -68,16 +81,21 @@ if (!rootElement.innerHTML) {
         <AuthKitProvider
           clientId={env.VITE_WORKOS_CLIENT_ID}
           redirectUri={`${window.location.origin}/callback`}
-          // Disposable preview hosts cannot share WorkOS's session cookies.
-          // Persist their session across reloads so direct /signout can end it.
-          devMode={env.VITE_PR_PREVIEW === 'true' ? true : undefined}
+          {...authKitApi}
         >
           <ConvexProviderWithAuth
             client={convex}
             useAuth={Authentication.useConvexAuthFromWorkOS}
           >
-            <App convex={convex} />
+            {/* Catches what the router's own error screens cannot. */}
+            <AppUpdates.AppErrorBoundary appName={CommonUI.APP_NAME}>
+              <App convex={convex} />
+            </AppUpdates.AppErrorBoundary>
             <AppToaster />
+            <AppUpdates.AppUpdatePrompt
+              appName={CommonUI.APP_NAME}
+              buildId={env.VITE_BUILD_ID}
+            />
           </ConvexProviderWithAuth>
         </AuthKitProvider>
       </RegistryProvider>

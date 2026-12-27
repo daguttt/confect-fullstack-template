@@ -100,6 +100,9 @@ jobs:
         run: pnpm -F @repo/scripts exec tsx src/preview/main.ts prepare --project "$PREVIEW_PROJECT" --pr "$PR_NUMBER"
 
       - name: Build frontend
+        env:
+          # Names the build in version.json.
+          VERCEL_GIT_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
         run: pnpm -F @repo/frontend build
 
       - name: Package static Vercel deployment
@@ -108,14 +111,42 @@ jobs:
           mkdir -p .vercel/output/static
           cp -R apps/frontend/dist/. .vercel/output/static/
           node --input-type=module <<'JS'
-          import { writeFileSync } from 'node:fs';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const { convexUrl } = JSON.parse(readFileSync('.preview-info.json', 'utf8'));
+          const convexSite = new URL(convexUrl).origin.replace(/\.convex\.cloud$/, '.convex.site');
           writeFileSync('.vercel/project.json', JSON.stringify({
             orgId: process.env.VERCEL_ORG_ID,
             projectId: process.env.VERCEL_PROJECT_ID,
           }));
           writeFileSync('.vercel/output/config.json', JSON.stringify({
             version: 3,
-            routes: [{ handle: 'filesystem' }, { src: '/(.*)', dest: '/index.html' }],
+            routes: [
+              {
+                src: '^/version\\.json$',
+                headers: { 'Cache-Control': 'no-store' },
+                continue: true,
+              },
+              // AuthKit's API on the preview's own host goes to its backend (ADR 0006).
+              {
+                src: '^/user_management/(.*)$',
+                dest: `${convexSite}/user_management/$1`,
+                check: true,
+              },
+              { handle: 'filesystem' },
+              // A missing manifest or asset answers 404, never index.html.
+              {
+                src: '^(?:/((?!version\\.json$|assets/).*))$',
+                dest: '/index.html',
+                status: 200,
+              },
+              // Runs only for a file that was found, so a 404 is never cached for a year.
+              { handle: 'hit' },
+              {
+                src: '^/assets(?:/(.*))$',
+                headers: { 'Cache-Control': 'public, max-age=31536000, immutable' },
+                continue: true,
+              },
+            ],
           }));
           JS
 
@@ -150,6 +181,10 @@ jobs:
           set -euo pipefail
           curl --fail --silent --show-error --retry 3 "$PREVIEW_URL" --output /dev/null
           curl --fail --silent --show-error --retry 3 "$PREVIEW_URL/callback" --output /dev/null
+          # The backend, not the page fallback, answers AuthKit's API on this host.
+          curl --silent --show-error --retry 3 --request POST "$PREVIEW_URL/user_management/authenticate" \
+            --header 'content-type: application/json' --data '{}' \
+            | jq --exit-status '.error == "invalid_request"' > /dev/null
           current_sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .head.sha)
           if [ "$current_sha" != "$HEAD_SHA" ]; then
             echo 'A newer commit is queued. This preview is for the SHA below.' >> "$GITHUB_STEP_SUMMARY"

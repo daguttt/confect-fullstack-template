@@ -130,6 +130,7 @@ export {
   PopoverTitle,
   PopoverTrigger,
 } from './components/ui/popover';
+export { DayPicker } from './components/ui/day-picker';
 export { Switch } from './components/ui/switch';
 export {
   Dialog,

@@ -29,6 +29,10 @@
 
 - Use `toast` from `@repo/ui` (Sonner) for pending, success, and failure feedback from user actions.
 
+## Backend call failures
+
+- A component or hook that catches a backend call's rejection itself passes the error to `AppUpdates.reportPossibleVersionSkew` from `#modules/app-updates`. An outdated tab then gets the reload prompt instead of only a generic failure. Route error screens, `ConfectClient`, and unhandled rejections report already.
+
 ## Mobile overlays
 
 - Use `Sheet` for mobile modals and overlays.

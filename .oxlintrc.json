@@ -37,6 +37,10 @@
     "typescript/no-import-type-side-effects": "error",
     "react/exhaustive-deps": "warn",
     "effecttsgo/async-function": "off",
+    "effecttsgo/strict-effect-provide": "error",
+    "effecttsgo/leaking-requirements": "error",
+    "effecttsgo/global-fetch": "error",
+    "effecttsgo/global-fetch-in-effect": "error",
     "typescript/no-unsafe-argument": "error",
     "typescript/no-unsafe-assignment": "error",
     "typescript/no-unsafe-call": "error",
@@ -63,6 +67,20 @@
       "rules": {
         "effect-standards/no-else": "off",
         "effect-standards/no-inline-compound-condition": "off"
+      }
+    },
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.impl.ts",
+        "packages/scripts/src/**/main.ts",
+        "packages/scripts/src/worktree/setup.ts",
+        "packages/scripts/src/worktree/teardown.ts",
+        "packages/scripts/src/update-vercel-env.ts"
+      ],
+      "rules": {
+        "effecttsgo/strict-effect-provide": "off"
       }
     }
   ],

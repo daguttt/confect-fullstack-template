@@ -1,9 +1,31 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "cd ../.. && pnpm run confect:codegen && pnpm exec convex deploy --cmd 'pnpm run build:frontend' --cmd-url-env-var-name VITE_CONVEX_URI",
-  "rewrites": [
+  "routes": [
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "src": "^/version\\.json$",
+      "headers": {
+        "Cache-Control": "no-store"
+      },
+      "continue": true
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "^(?:/((?!version\\.json$|assets/).*))$",
+      "dest": "/index.html",
+      "status": 200
+    },
+    {
+      "handle": "hit"
+    },
+    {
+      "src": "^/assets(?:/(.*))$",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
     }
   ]
 }

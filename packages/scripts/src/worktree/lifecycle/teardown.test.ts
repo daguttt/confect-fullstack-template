@@ -6,13 +6,192 @@ import * as Ref from 'effect/Ref';
 import * as TestConsole from 'effect/testing/TestConsole';
 
 import * as ConvexPlatform from '../convexPlatform.ts';
+import * as Domain from '../domain.ts';
 import * as Lock from '../lock.ts';
+import type * as Repo from '../repo.ts';
+import * as TailscaleCli from '../tailscaleCli.ts';
 import * as TestProviders from '../testProviders.ts';
 import * as TestSpawner from '../testSpawner.ts';
 import * as WorkosCli from '../workosCli.ts';
 import * as Teardown from './teardown.ts';
 
-layer(TestProviders.worktreeFixtureLayer)('teardownWorktree', (it) => {
+// A machine without Tailscale, unless a test provides a tailnet.
+const fixtureLayer = Layer.merge(
+  TestProviders.worktreeFixtureLayer,
+  Layer.succeed(TailscaleCli.TailscaleCli)(TestProviders.fakeTailscaleCli())
+);
+
+layer(fixtureLayer)('teardownWorktree', (it) => {
+  describe('Tailscale Serve', () => {
+    const HOST = 'box.tail1.ts.net';
+
+    /** Records that setup served this worktree's frontend on port 5175. */
+    const writeServedState = Effect.fnUntraced(function* (
+      worktree: Repo.WorktreeContext
+    ) {
+      const fileSystem = yield* FileSystem.FileSystem;
+      yield* fileSystem.writeFileString(
+        worktree.envFilePath,
+        `WORKOS_LOCAL_ENV_NAME=unclaimed-existing\nVITE_DEV_SERVER_PORT=5175\n${Domain.FRONTEND_TAILNET_HOST_KEY}=${HOST}\n`
+      );
+    });
+
+    /** A tailnet where Serve proxies 5175, recording the ports teardown stops. */
+    const tailnet = (
+      stopped: Array<number>,
+      options: { readonly cannotCheck?: boolean } = {}
+    ) =>
+      TestProviders.fakeTailscaleCli({
+        serveRoute: (_host, port) =>
+          options.cannotCheck === true
+            ? Effect.fail(
+                new TailscaleCli.TailscaleCliError({
+                  message: 'Tailscale is Stopped.',
+                })
+              )
+            : Effect.succeed(port === 5175 ? 'dev-server' : 'none'),
+        serveOff: (port) =>
+          Effect.sync(() => {
+            stopped.push(port);
+          }),
+      });
+
+    const runTeardown = (
+      worktree: Repo.WorktreeContext,
+      tailscale: TailscaleCli.TailscaleCli['Service'],
+      options: { readonly dryRun: boolean } = { dryRun: false }
+    ) =>
+      Teardown.teardownWorktree(worktree, options).pipe(
+        Effect.provideService(TailscaleCli.TailscaleCli, tailscale),
+        Effect.provideService(
+          WorkosCli.WorkosCli,
+          TestProviders.fakeWorkosCli()
+        ),
+        Effect.provideService(
+          Lock.WorkosRegistryLock,
+          TestProviders.unlockedRegistry
+        ),
+        Effect.provideService(
+          ConvexPlatform.ConvexPlatform,
+          TestProviders.fakeConvexPlatform()
+        ),
+        Effect.provide(
+          TestSpawner.recordedSpawnerLayer(() => ({
+            stdout: `worktree ${worktree.mainEnvFilePath.replace(/\/\.env\.local$/, '')}\n\nworktree ${worktree.repoRoot}\n`,
+          }))
+        )
+      );
+
+    it.effect('stops the address that proxies the frontend', () =>
+      TestProviders.withWorktreeFixture((worktree) =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const stopped: Array<number> = [];
+          yield* writeServedState(worktree);
+
+          yield* runTeardown(worktree, tailnet(stopped));
+
+          expect(stopped).toStrictEqual([5175]);
+          expect(yield* fileSystem.exists(worktree.envFilePath)).toBe(false);
+        })
+      )
+    );
+
+    it.effect('keeps Serve running in a dry run', () =>
+      TestProviders.withWorktreeFixture((worktree) =>
+        Effect.gen(function* () {
+          const stopped: Array<number> = [];
+          yield* writeServedState(worktree);
+
+          yield* runTeardown(worktree, tailnet(stopped), { dryRun: true });
+
+          expect(stopped).toStrictEqual([]);
+        })
+      )
+    );
+
+    it.effect('keeps an address another worktree also records', () =>
+      TestProviders.withWorktreeFixture((worktree, envFile) =>
+        Effect.gen(function* () {
+          const stopped: Array<number> = [];
+          yield* writeServedState(worktree);
+          yield* envFile.upsert(worktree.mainEnvFilePath, [
+            ['VITE_DEV_SERVER_PORT', '5175'],
+            [Domain.FRONTEND_TAILNET_HOST_KEY, HOST],
+          ]);
+
+          yield* runTeardown(worktree, tailnet(stopped));
+
+          expect(stopped).toStrictEqual([]);
+        })
+      )
+    );
+
+    it.effect(
+      'changes nothing when it cannot check the address setup recorded',
+      () =>
+        TestProviders.withWorktreeFixture((worktree) =>
+          Effect.gen(function* () {
+            const fileSystem = yield* FileSystem.FileSystem;
+            const stopped: Array<number> = [];
+            yield* writeServedState(worktree);
+
+            const error = yield* Effect.flip(
+              runTeardown(worktree, tailnet(stopped, { cannotCheck: true }))
+            );
+
+            expect(error.message).toContain('Nothing was changed.');
+            expect(yield* fileSystem.exists(worktree.envFilePath)).toBe(true);
+          })
+        )
+    );
+
+    it.effect('keeps the record for a rerun when Serve does not stop', () =>
+      TestProviders.withWorktreeFixture((worktree, envFile) =>
+        Effect.gen(function* () {
+          yield* writeServedState(worktree);
+
+          const error = yield* Effect.flip(
+            runTeardown(worktree, {
+              ...tailnet([]),
+              serveOff: () =>
+                Effect.fail(
+                  new TailscaleCli.TailscaleCliError({
+                    message: 'access denied',
+                  })
+                ),
+            })
+          );
+
+          expect(error.message).toContain('access denied');
+          const values = yield* envFile.read(worktree.envFilePath);
+          expect(values.get(Domain.FRONTEND_TAILNET_HOST_KEY)).toBe(HOST);
+          expect(values.get('WORKOS_LOCAL_ENV_NAME')).toBe(
+            'unclaimed-existing'
+          );
+        })
+      )
+    );
+
+    it.effect('leaves a port another app has since taken over', () =>
+      TestProviders.withWorktreeFixture((worktree) =>
+        Effect.gen(function* () {
+          const fileSystem = yield* FileSystem.FileSystem;
+          const stopped: Array<number> = [];
+          yield* writeServedState(worktree);
+
+          yield* runTeardown(worktree, {
+            ...tailnet(stopped),
+            serveRoute: () => Effect.succeed('other'),
+          });
+
+          expect(stopped).toStrictEqual([]);
+          expect(yield* fileSystem.exists(worktree.envFilePath)).toBe(false);
+        })
+      )
+    );
+  });
+
   describe('local teardown', () => {
     it.effect('makes no registry or filesystem writes during dry-run', () =>
       TestProviders.withWorktreeFixture((worktree) =>

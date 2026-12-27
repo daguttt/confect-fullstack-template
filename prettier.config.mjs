@@ -14,7 +14,8 @@ const config = {
     '@trivago/prettier-plugin-sort-imports',
     'prettier-plugin-tailwindcss',
   ],
-  tailwindStylesheet: './packages/ui/src/index.css',
+  // The frontend sheet imports the UI package's and adds the frontend's own theme.
+  tailwindStylesheet: './apps/frontend/src/index.css',
   tailwindFunctions: ['cx', 'cva', 'tw', 'cn'],
   importOrder: [
     '<BUILTIN_MODULES>',

@@ -2,13 +2,13 @@
 
 A pnpm + Turborepo monorepo for shipping a typed full-stack app quickly, laid out so several coding agents can work in parallel git worktrees without stepping on each other.
 
-| Layer    | Stack                                                                                           |
-| -------- | ----------------------------------------------------------------------------------------------- |
-| Backend  | Convex 1.52, Confect 11.1, Effect 4.2, `@convex-dev/workflow`, `@convex-dev/workos-authkit` |
+| Layer    | Stack                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------- |
+| Backend  | Convex 1.52, Confect 11.1, Effect 4.2, `@convex-dev/workflow`, `@convex-dev/workos-authkit`       |
 | Frontend | Vite 8, React 19 + React Compiler, TanStack Router + Form, `@confect/react`, `@effect/atom-react` |
-| Auth     | WorkOS AuthKit (hosted sign-in, webhook-synced users)                                          |
-| UI       | Tailwind CSS 4, shadcn (`base-vega` style on Base UI), Sonner, lucide                          |
-| Tooling  | TypeScript 6 + `tsgo` 7, oxlint (type-aware, `@effect/tsgo` preset), Prettier, Vitest 5         |
+| Auth     | WorkOS AuthKit (hosted sign-in, webhook-synced users)                                             |
+| UI       | Tailwind CSS 4, shadcn (`base-vega` style on Base UI), Sonner, lucide                             |
+| Tooling  | TypeScript 6 + `tsgo` 7, oxlint (type-aware, `@effect/tsgo` preset), Prettier, Vitest 5           |
 
 Versions are pinned in `pnpm-workspace.yaml` catalogs.
 
@@ -16,10 +16,12 @@ Versions are pinned in `pnpm-workspace.yaml` catalogs.
 
 - **Full-stack type safety**: Confect specs in `packages/backend/src/confect/*.spec.ts` generate `@repo/backend/refs`. The frontend calls `useQuery(refs.public.users.me, {})` and gets decoded returns and typed errors, with no hand-written client types.
 - **Authentication**: `/signin`, `/signup`, `/callback`, `/signout`, and `/signout-callback` are wired to WorkOS AuthKit, plus an `_authenticated` layout route with `returnTo` handling. The WorkOS webhook upserts users into Convex, and the `RequireUserIdentity` middleware guards Confect functions.
+- **First-party sign-in renewal**: deployed builds call AuthKit's API on their own host, which forwards `/user_management/*` to Convex. The refresh token stays in an `HttpOnly` cookie, with no paid WorkOS custom domain ([ADR 0006](docs/adr/0006-renew-sign-in-through-the-apps-own-host.md) has the `vercel.json` rewrite to add).
+- **App updates**: `packages/app-updates` notices that a newer build is live and offers open tabs a reload.
 - **Durable execution**: the `workflows` module wraps `@convex-dev/workflow` so steps keep Confect's codecs and typed errors, and `classifyWorkflowError` recovers typed failures. `exampleWorkflows` shows the end-to-end pattern (mutation, workflow, `onComplete`, reactive status on `/app`) and is meant to be deleted.
-- **Parallel-agent worktrees**: `pnpm setup:worktree` gives each linked worktree its own Convex deployment, WorkOS environment, dev-server port, and seeded dev accounts.
+- **Parallel-agent worktrees**: `pnpm setup:worktree` gives each linked worktree its own Convex deployment, WorkOS environment, dev-server port, and seeded dev accounts, plus a Tailscale HTTPS address for testing on a phone when the machine is on a tailnet.
 - **Agent context**: `AGENTS.md`, coding standards in `docs/agents/`, ADRs in `docs/adr/`, a `CONTEXT.md` glossary, and skills in `.agents/skills` and `.claude/skills`.
-- **CI**: format, lint, typecheck, and tests on every PR, plus opt-in isolated PR previews on Convex + WorkOS + Vercel (`docs/pr-previews.md`).
+- **CI**: format, lint, typecheck, tests, and build on every PR; a wire-contract check that lists public functions an already-open tab could no longer call (it warns until the repository variable `WIRE_CONTRACT_ENFORCED` is `true`); and opt-in isolated PR previews on Convex + WorkOS + Vercel (`docs/pr-previews.md`).
 
 ## Start a project
 
@@ -58,16 +60,17 @@ packages/backend/         Convex functions authored with Confect
   src/confect/modules/    domain / application / infrastructure / presentation layers
   src/confect/tables/     table registrations and indexes
 packages/ui/              shadcn components on Base UI, Tailwind theme (`pnpm dev:ui` playground)
-packages/scripts/         worktree setup/teardown, PR preview lifecycle, Vercel env sync
+packages/app-updates/     new-build detection, reload prompt, and Vite plugins
+packages/scripts/         worktree setup/teardown, PR preview lifecycle, wire-contract check, Vercel env sync
 docs/                     agent standards, ADRs, PR preview guide
 ```
 
 ## Everyday commands
 
-| Command                                 | What it does                                                   |
-| --------------------------------------- | -------------------------------------------------------------- |
-| `pnpm dev` / `pnpm dev:agent`           | Frontend, Convex dev server, and Confect codegen watcher       |
-| `pnpm feedback`                         | Format check, type-aware lint, typecheck                       |
-| `pnpm test:run:all`                     | Every Vitest suite (backend tests run on `convex-test`)        |
-| `pnpm confect:codegen`                  | Regenerate Confect refs after editing specs or tables          |
-| `pnpm format:write:all` / `pnpm lint:fix` | Autofix                                                      |
+| Command                                   | What it does                                             |
+| ----------------------------------------- | -------------------------------------------------------- |
+| `pnpm dev` / `pnpm dev:agent`             | Frontend, Convex dev server, and Confect codegen watcher |
+| `pnpm feedback`                           | Format check, type-aware lint, typecheck                 |
+| `pnpm test:run:all`                       | Every Vitest suite (backend tests run on `convex-test`)  |
+| `pnpm confect:codegen`                    | Regenerate Confect refs after editing specs or tables    |
+| `pnpm format:write:all` / `pnpm lint:fix` | Autofix                                                  |

@@ -1,1 +1,1 @@
-export { clientSchema } from './model.ts';
+export { buildSchema, clientSchema } from './model.ts';

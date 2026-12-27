@@ -18,7 +18,8 @@
       }
     ],
     "composite": true,
-    "lib": ["ESNext", "DOM"],
+    // Matches src/convex/tsconfig.json, the config a push is checked with.
+    "lib": ["ES2023", "DOM"],
     "types": ["node"],
     "target": "ESNext",
     "moduleResolution": "Bundler",
@@ -26,7 +27,7 @@
     "jsx": "react-jsx",
     "skipLibCheck": true
   },
-  "include": ["src/confect/**/*"],
-  "exclude": ["node_modules", "convex/_generated"],
+  "include": ["src/confect/**/*", "src/convex/**/*"],
+  "exclude": ["node_modules", "src/convex/_generated"],
   "extends": ["../../tsconfig.base.json"]
 }

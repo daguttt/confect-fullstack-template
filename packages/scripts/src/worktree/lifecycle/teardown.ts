@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
+import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 
 import * as ConvexPlatform from '../convexPlatform.ts';
@@ -10,6 +11,7 @@ import * as Domain from '../domain.ts';
 import * as EnvFile from '../envFile.ts';
 import * as Lock from '../lock.ts';
 import * as Repo from '../repo.ts';
+import * as TailscaleCli from '../tailscaleCli.ts';
 import * as WorkosCli from '../workosCli.ts';
 
 export {
@@ -47,6 +49,7 @@ const teardownWorktree = Effect.fn('teardownWorktree')(function* (
   const registryLock = yield* Lock.WorkosRegistryLock;
   const workosCli = yield* WorkosCli.WorkosCli;
   const convexPlatform = yield* ConvexPlatform.ConvexPlatform;
+  const tailscaleCli = yield* TailscaleCli.TailscaleCli;
 
   const { envFilePath, repoRoot, worktreeId } = worktree;
   const [environmentName, envFileExists] = yield* Effect.all(
@@ -97,7 +100,55 @@ const teardownWorktree = Effect.fn('teardownWorktree')(function* (
     return isOwnedDevDeployment;
   });
 
+  // Serve stops only when `.env.local` records it, while it still proxies the
+  // frontend's port and no other worktree records the same address. A failed
+  // check stops here, before anything is changed, so a rerun retries.
+  const served = yield* Effect.gen(function* () {
+    const values = yield* envFile.read(envFilePath);
+    const savedPort = values.get('VITE_DEV_SERVER_PORT');
+    const host = values.get(Domain.FRONTEND_TAILNET_HOST_KEY);
+    const port = Predicate.isUndefined(savedPort)
+      ? undefined
+      : Result.getOrUndefined(Domain.parsePort(savedPort));
+    const recordsServe =
+      Predicate.isNotUndefined(host) && Predicate.isNotUndefined(port);
+    if (!recordsServe) return undefined;
+    const route = yield* tailscaleCli.serveRoute(host, port).pipe(
+      Effect.mapError(
+        (error) =>
+          new TeardownError({
+            message: `Could not check the frontend's Tailscale Serve address: ${error.message} Start Tailscale and retry, or remove ${Domain.FRONTEND_TAILNET_HOST_KEY} from ${envFilePath} to skip it. Nothing was changed.`,
+          })
+      )
+    );
+    if (route !== 'dev-server') return undefined;
+    const worktrees = yield* Repo.listWorktreePaths();
+    const sharer = yield* Effect.findFirst(
+      worktrees.filter((root) => root !== repoRoot),
+      (other) =>
+        envFile
+          .read(Repo.envFilePathFor(other))
+          .pipe(
+            Effect.map(
+              (otherValues) =>
+                otherValues.get('VITE_DEV_SERVER_PORT') === savedPort &&
+                otherValues.get(Domain.FRONTEND_TAILNET_HOST_KEY) === host
+            )
+          )
+    );
+    return { port, address: `https://${host}:${port}`, sharer };
+  });
+
   yield* log(`Worktree: ${repoRoot}`);
+  yield* log(
+    Predicate.isUndefined(served)
+      ? 'No Tailscale Serve address of this worktree to stop'
+      : Option.match(served.sharer, {
+          onNone: () => `Tailscale Serve address to stop: ${served.address}`,
+          onSome: (sharer) =>
+            `Tailscale Serve address kept, another worktree (${sharer}) records it: ${served.address}`,
+        })
+  );
   yield* log(
     Option.isSome(ownedDeployment)
       ? `Convex deployment to delete: ${ownedDeployment.value.name} (${reference})`
@@ -117,6 +168,20 @@ const teardownWorktree = Effect.fn('teardownWorktree')(function* (
   if (options.dryRun) {
     yield* log('Dry run: nothing was changed.');
     return;
+  }
+
+  const stopsServe =
+    Predicate.isNotUndefined(served) && Option.isNone(served.sharer);
+  if (stopsServe) {
+    yield* tailscaleCli.serveOff(served.port).pipe(
+      Effect.mapError(
+        (error) =>
+          new TeardownError({
+            message: `Could not stop the Tailscale Serve address ${served.address}: ${error.message} The WorkOS environment, the deployment and .env.local were kept; rerun teardown to retry.`,
+          })
+      )
+    );
+    yield* log(`Stopped Tailscale Serve for ${served.address}`);
   }
 
   if (Option.isSome(ownedDeployment)) {

@@ -200,8 +200,8 @@ layer(TestProviders.worktreeFixtureLayer, { excludeTestServices: true })(
             yield* fixture.configure('https://app-abc.vercel.app');
             expect(fixture.configured).toEqual([
               {
-                redirectUri: 'https://app-abc.vercel.app/callback',
-                corsOrigin: 'https://app-abc.vercel.app',
+                redirectUris: ['https://app-abc.vercel.app/callback'],
+                corsOrigins: ['https://app-abc.vercel.app'],
                 homepageUrl: 'https://app-abc.vercel.app/signout-callback',
               },
             ]);

@@ -44,8 +44,9 @@ const ProvisionedEnvironment = Schema.Struct({
 type ProvisionedEnvironment = typeof ProvisionedEnvironment.Type;
 
 type ConfigureAuthKitDto = {
-  readonly redirectUri: string;
-  readonly corsOrigin: string;
+  /** One of each per address the frontend is opened at. */
+  readonly redirectUris: ReadonlyArray<string>;
+  readonly corsOrigins: ReadonlyArray<string>;
   readonly homepageUrl: string;
 };
 
@@ -239,8 +240,8 @@ class WorkosCli extends Context.Service<
 
         const seed = yield* encodeSeedFile({
           config: {
-            redirect_uris: [configuration.redirectUri],
-            cors_origins: [configuration.corsOrigin],
+            redirect_uris: configuration.redirectUris,
+            cors_origins: configuration.corsOrigins,
             homepage_url: configuration.homepageUrl,
           },
         }).pipe(

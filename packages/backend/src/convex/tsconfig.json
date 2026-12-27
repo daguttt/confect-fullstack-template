@@ -27,6 +27,36 @@
             "options": {
               "allowedUnstableApis": ["@confect/server/HttpRouter#make"]
             }
+          },
+          // AuthKit's API on the app's own host.
+          {
+            "include": ["../confect/signInSessionRoutes.ts"],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/http/HttpRouter#add",
+                "effect/http/HttpRouter#provideRequest",
+                "effect/http/HttpServerRequest#HttpServerRequest",
+                "effect/http/HttpServerResponse#HttpServerResponse",
+                "effect/http/HttpServerResponse#expireCookieUnsafe",
+                "effect/http/HttpServerResponse#jsonUnsafe",
+                "effect/http/HttpServerResponse#redirect",
+                "effect/http/HttpServerResponse#setCookieUnsafe"
+              ]
+            }
+          },
+          {
+            "include": [
+              "../confect/modules/signInSessions/infrastructure/workOSAuthentication.ts"
+            ],
+            "options": {
+              "allowedUnstableApis": [
+                "effect/http/HttpClient#HttpClient",
+                "effect/http/HttpClientRequest#acceptJson",
+                "effect/http/HttpClientRequest#bodyJsonUnsafe",
+                "effect/http/HttpClientRequest#post",
+                "effect/http/FetchHttpClient#layer"
+              ]
+            }
           }
         ]
       }
@@ -38,7 +68,14 @@
     "forceConsistentCasingInFileNames": true,
     "module": "ESNext",
     "isolatedModules": true,
-    "noEmit": true
+    "noEmit": true,
+
+    /* Typecheck speed. Every file here reaches the same Effect and Confect
+     * types, which one checker builds once and four build four times. The
+     * build info lets a push with no TypeScript change skip the check. */
+    "checkers": 1,
+    "incremental": true,
+    "tsBuildInfoFile": "../../node_modules/.tmp/convex.tsbuildinfo"
   },
   "include": ["./**/*"],
   "exclude": ["./_generated"]

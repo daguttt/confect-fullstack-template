@@ -12,6 +12,7 @@ import * as Domain from '../domain.ts';
 import * as EnvFile from '../envFile.ts';
 import * as Lock from '../lock.ts';
 import * as Repo from '../repo.ts';
+import * as TailscaleCli from '../tailscaleCli.ts';
 import * as WorkosApi from '../workosApi.ts';
 import * as WorkosCli from '../workosCli.ts';
 import * as WorkosState from './workosState.ts';
@@ -90,7 +91,8 @@ const log = (message: string) => Console.log(`${LOG_PREFIX} ${message}`);
 
 const selectDevServerPort = Effect.fn('selectDevServerPort')(function* (
   worktreeId: string,
-  existing: Option.Option<string>
+  existing: Option.Option<string>,
+  reserved: ReadonlySet<number>
 ) {
   if (Option.isSome(existing)) {
     const port = yield* Effect.fromResult(Domain.parsePort(existing.value));
@@ -99,7 +101,8 @@ const selectDevServerPort = Effect.fn('selectDevServerPort')(function* (
   }
 
   const port = yield* Repo.findAvailablePort(
-    Domain.derivePortCandidate(worktreeId)
+    Domain.derivePortCandidate(worktreeId),
+    reserved
   );
   yield* log(`Assigned development server port ${port}`);
   return port;
@@ -179,6 +182,7 @@ const setupWorktree = Effect.fn('setupWorktree')(function* (
   const workosCli = yield* WorkosCli.WorkosCli;
   const workosApi = yield* WorkosApi.WorkosApi;
   const convexCli = yield* ConvexCli.ConvexCli;
+  const tailscaleCli = yield* TailscaleCli.TailscaleCli;
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
@@ -201,11 +205,36 @@ const setupWorktree = Effect.fn('setupWorktree')(function* (
       // `CONVEX_DEPLOYMENT` remains visible so Convex can resolve the project.
       yield* CommandEnvironment.unsetScoped(STAGE_ONE_UNSET_KEYS);
 
+      // Phone access is optional: without Tailscale the frontend stays on
+      // localhost. A Serve route keeps proxying its port while its worktree's
+      // dev server is stopped, so a new port avoids every port Serve holds.
+      const tailnet = yield* Effect.all(
+        {
+          host: tailscaleCli.tailnetHost,
+          servedPorts: tailscaleCli.servedPorts,
+        },
+        // Serve is asked only once the machine is on a tailnet.
+        { concurrency: 1 }
+      ).pipe(
+        Effect.asSome,
+        Effect.catchTag('TailscaleCliError', (error) =>
+          log(`Skipping phone access: ${error.message}`).pipe(
+            Effect.as(Option.none())
+          )
+        )
+      );
       const port = yield* selectDevServerPort(
         worktreeId,
-        Option.fromUndefinedOr(previous.get('VITE_DEV_SERVER_PORT'))
+        Option.fromUndefinedOr(previous.get('VITE_DEV_SERVER_PORT')),
+        Option.match(tailnet, {
+          onNone: (): ReadonlySet<number> => new Set(),
+          onSome: (found) => found.servedPorts,
+        })
       );
       const frontendOrigin = `http://localhost:${port}`;
+      const previousTailnetHost = previous.get(
+        Domain.FRONTEND_TAILNET_HOST_KEY
+      );
       const carriedEntries =
         carriedState._tag === 'Complete'
           ? WorkosState.persistedEntries(carriedState)
@@ -217,10 +246,21 @@ const setupWorktree = Effect.fn('setupWorktree')(function* (
       yield* envFile.replaceFrom({
         sourcePath: mainEnvFilePath,
         targetPath: envFilePath,
-        removeKeys: STAGE_ONE_UNSET_KEYS,
+        // Another checkout's Serve record is not this worktree's to stop.
+        removeKeys: [...STAGE_ONE_UNSET_KEYS, Domain.FRONTEND_TAILNET_HOST_KEY],
         upsertEntries: [
           ...carriedEntries,
           ['VITE_DEV_SERVER_PORT', String(port)],
+          // A Serve route made by an earlier run stays recorded for teardown,
+          // even when this run cannot reach Tailscale.
+          ...(Predicate.isUndefined(previousTailnetHost)
+            ? []
+            : [
+                [
+                  Domain.FRONTEND_TAILNET_HOST_KEY,
+                  previousTailnetHost,
+                ] as const,
+              ]),
         ],
       });
 
@@ -280,11 +320,55 @@ const setupWorktree = Effect.fn('setupWorktree')(function* (
       );
       const { environment } = resolvedWorkos;
 
-      yield* log(`Allowing ${frontendOrigin} in AuthKit`);
+      const tailnetOrigins = yield* Option.match(tailnet, {
+        onNone: () => Effect.succeed([] as ReadonlyArray<string>),
+        onSome: ({ host }) =>
+          Effect.gen(function* () {
+            // Serve replaces a route on the port, so setup serves only a free
+            // port or, on a rerun, the route this worktree recorded.
+            const route = yield* tailscaleCli.serveRoute(host, port);
+            const isFree =
+              route === 'none' ||
+              (route === 'dev-server' && previousTailnetHost === host);
+            if (!isFree)
+              return yield* new TailscaleCli.TailscaleCliError({
+                message: `port ${port} already has a Tailscale Serve route this worktree did not make.`,
+              });
+            yield* tailscaleCli.serve(port);
+            // Recorded only once Serve runs, so a failed attempt claims no
+            // route; teardown reads it beside the port. Setup tries to stop a
+            // route this run made but could not record, and warns if it can't.
+            yield* envFile
+              .upsert(envFilePath, [[Domain.FRONTEND_TAILNET_HOST_KEY, host]])
+              .pipe(
+                Effect.onError(() =>
+                  route === 'none'
+                    ? tailscaleCli
+                        .serveOff(port)
+                        .pipe(
+                          Effect.catchTag('TailscaleCliError', (error) =>
+                            log(
+                              `WARNING could not stop the unrecorded Tailscale Serve address https://${host}:${port}: ${error.message}`
+                            )
+                          )
+                        )
+                    : Effect.void
+                )
+              );
+            return [`https://${host}:${port}`];
+          }).pipe(
+            Effect.catchTag('TailscaleCliError', (error) =>
+              log(`Skipping phone access: ${error.message}`).pipe(Effect.as([]))
+            )
+          ),
+      });
+      const origins = [frontendOrigin, ...tailnetOrigins];
+
+      yield* log(`Allowing ${origins.join(', ')} in AuthKit`);
       yield* workosCli.configureAuthKit(
         {
-          redirectUri: `${frontendOrigin}/callback`,
-          corsOrigin: frontendOrigin,
+          redirectUris: origins.map((origin) => `${origin}/callback`),
+          corsOrigins: origins,
           // Unclaimed environments fall back to the homepage because they cannot register a Sign-out URI.
           homepageUrl: `${frontendOrigin}/signout-callback`,
         },
@@ -332,6 +416,8 @@ const setupWorktree = Effect.fn('setupWorktree')(function* (
 
       yield* log('Linked worktree environment is ready');
       yield* log(`Frontend URL: ${frontendOrigin}/`);
+      for (const origin of tailnetOrigins)
+        yield* log(`On the tailnet, such as from a phone: ${origin}/`);
       yield* log(`Convex deployment: ${reference}`);
       yield* log(`WorkOS local environment: ${environment.name}`);
       yield* log(

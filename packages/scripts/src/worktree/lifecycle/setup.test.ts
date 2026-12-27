@@ -4,14 +4,17 @@ import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as FileSystem from 'effect/FileSystem';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as Path from 'effect/Path';
 import * as Redacted from 'effect/Redacted';
 import * as Ref from 'effect/Ref';
 
 import * as ConvexCli from '../convexCli.ts';
+import * as Domain from '../domain.ts';
 import * as EnvFile from '../envFile.ts';
 import * as Lock from '../lock.ts';
 import type * as Repo from '../repo.ts';
+import * as TailscaleCli from '../tailscaleCli.ts';
 import * as TestProviders from '../testProviders.ts';
 import * as TestSpawner from '../testSpawner.ts';
 import * as WorkosApi from '../workosApi.ts';
@@ -54,9 +57,14 @@ const convexFakeThatSelects = (
   });
 
 const ordinaryCommandLayer = TestSpawner.recordedSpawnerLayer(() => ({}));
-const realServiceLayer = layer(TestProviders.worktreeFixtureLayer, {
-  excludeTestServices: true,
-});
+// A machine without Tailscale, unless a test provides a tailnet.
+const realServiceLayer = layer(
+  Layer.merge(
+    TestProviders.worktreeFixtureLayer,
+    Layer.succeed(TailscaleCli.TailscaleCli)(TestProviders.fakeTailscaleCli())
+  ),
+  { excludeTestServices: true }
+);
 
 realServiceLayer('setupWorktree outcomes', (it) => {
   describe('carried state', () => {
@@ -398,9 +406,14 @@ realServiceLayer('setupWorktree outcomes', (it) => {
       overrides: {
         readonly workosCli?: Partial<WorkosCli.WorkosCli['Service']>;
         readonly workosApi?: Partial<WorkosApi.WorkosApi['Service']>;
+        readonly tailscale?: TailscaleCli.TailscaleCli['Service'];
       } = {}
     ) =>
       Setup.setupWorktree(worktree).pipe(
+        Effect.provideService(
+          TailscaleCli.TailscaleCli,
+          overrides.tailscale ?? TestProviders.fakeTailscaleCli()
+        ),
         Effect.provideService(
           WorkosCli.WorkosCli,
           TestProviders.fakeWorkosCli(overrides.workosCli)
@@ -443,13 +456,308 @@ realServiceLayer('setupWorktree outcomes', (it) => {
             });
 
             expect(yield* Ref.get(configured)).toStrictEqual({
-              redirectUri: 'http://localhost:5175/callback',
-              corsOrigin: 'http://localhost:5175',
+              redirectUris: ['http://localhost:5175/callback'],
+              corsOrigins: ['http://localhost:5175'],
               homepageUrl: 'http://localhost:5175/signout-callback',
             });
           })
         )
     );
+
+    describe('on a tailnet', () => {
+      const HOST = 'box.tail1.ts.net';
+
+      /**
+       * A tailnet whose Serve already routes `routed` and holds `held`,
+       * recording the ports setup serves and, in `stopped`, stops.
+       */
+      const tailnet = (
+        served: Array<number>,
+        options: {
+          readonly routed?: ReadonlySet<number>;
+          readonly held?: ReadonlySet<number>;
+          readonly stopped?: Array<number>;
+        } = {}
+      ) =>
+        TestProviders.fakeTailscaleCli({
+          tailnetHost: Effect.succeed(HOST),
+          servedPorts: Effect.succeed(options.held ?? new Set()),
+          serveRoute: (_host, port) =>
+            Effect.succeed(
+              options.routed?.has(port) === true ? 'dev-server' : 'none'
+            ),
+          serve: (port) =>
+            Effect.sync(() => {
+              served.push(port);
+            }),
+          serveOff: (port) =>
+            Effect.sync(() => {
+              options.stopped?.push(port);
+            }),
+        });
+
+      /** The real env file, except that recording the tailnet host fails. */
+      const envFileThatCannotRecordTheHost = (
+        envFile: EnvFile.EnvFile['Service']
+      ): EnvFile.EnvFile['Service'] => ({
+        ...envFile,
+        upsert: (filePath, entries) =>
+          entries.some(([key]) => key === Domain.FRONTEND_TAILNET_HOST_KEY)
+            ? Effect.fail(new EnvFile.EnvFileError({ message: 'disk full' }))
+            : envFile.upsert(filePath, entries),
+      });
+
+      const configureWith = Effect.fnUntraced(function* (
+        worktree: Repo.WorktreeContext,
+        envFile: EnvFile.EnvFile['Service'],
+        tailscale: TailscaleCli.TailscaleCli['Service']
+      ) {
+        const configured = yield* Ref.make<
+          WorkosCli.ConfigureAuthKitDto | undefined
+        >(undefined);
+        yield* runSetup(worktree, envFile, {
+          tailscale,
+          workosCli: {
+            configureAuthKit: (configuration) =>
+              Ref.set(configured, configuration),
+          },
+        });
+        return yield* Ref.get(configured);
+      });
+
+      it.effect(
+        'serves the frontend on its port and lets AuthKit return to the tailnet address',
+        () =>
+          TestProviders.withWorktreeFixture((worktree, envFile) =>
+            Effect.gen(function* () {
+              const fileSystem = yield* FileSystem.FileSystem;
+              const served: Array<number> = [];
+              yield* writeMainEnvironment(worktree, fileSystem);
+              yield* fileSystem.writeFileString(
+                worktree.envFilePath,
+                'VITE_DEV_SERVER_PORT=5175\n'
+              );
+
+              const configured = yield* configureWith(
+                worktree,
+                envFile,
+                tailnet(served)
+              );
+
+              expect(served).toStrictEqual([5175]);
+              expect(configured).toStrictEqual({
+                redirectUris: [
+                  'http://localhost:5175/callback',
+                  `https://${HOST}:5175/callback`,
+                ],
+                corsOrigins: ['http://localhost:5175', `https://${HOST}:5175`],
+                homepageUrl: 'http://localhost:5175/signout-callback',
+              });
+              const values = yield* envFile.read(worktree.envFilePath);
+              expect(values.get(Domain.FRONTEND_TAILNET_HOST_KEY)).toBe(HOST);
+            })
+          )
+      );
+
+      it.effect('stops a route it made when it cannot record it', () =>
+        TestProviders.withWorktreeFixture((worktree, envFile) =>
+          Effect.gen(function* () {
+            const fileSystem = yield* FileSystem.FileSystem;
+            const served: Array<number> = [];
+            const stopped: Array<number> = [];
+            yield* writeMainEnvironment(worktree, fileSystem);
+            yield* fileSystem.writeFileString(
+              worktree.envFilePath,
+              'VITE_DEV_SERVER_PORT=5175\n'
+            );
+
+            const error = yield* Effect.flip(
+              runSetup(worktree, envFile, {
+                tailscale: tailnet(served, { stopped }),
+              }).pipe(
+                Effect.provideService(
+                  EnvFile.EnvFile,
+                  envFileThatCannotRecordTheHost(envFile)
+                )
+              )
+            );
+
+            expect(error._tag).toBe('EnvFileError');
+            expect(served).toStrictEqual([5175]);
+            expect(stopped).toStrictEqual([5175]);
+          })
+        )
+      );
+
+      it.effect(
+        'keeps the route it recorded earlier when a rerun cannot record it',
+        () =>
+          TestProviders.withWorktreeFixture((worktree, envFile) =>
+            Effect.gen(function* () {
+              const fileSystem = yield* FileSystem.FileSystem;
+              const stopped: Array<number> = [];
+              yield* writeMainEnvironment(worktree, fileSystem);
+              yield* fileSystem.writeFileString(
+                worktree.envFilePath,
+                `VITE_DEV_SERVER_PORT=5175\n${Domain.FRONTEND_TAILNET_HOST_KEY}=${HOST}\n`
+              );
+
+              yield* Effect.flip(
+                runSetup(worktree, envFile, {
+                  tailscale: tailnet([], {
+                    routed: new Set([5175]),
+                    stopped,
+                  }),
+                }).pipe(
+                  Effect.provideService(
+                    EnvFile.EnvFile,
+                    envFileThatCannotRecordTheHost(envFile)
+                  )
+                )
+              );
+
+              expect(stopped).toStrictEqual([]);
+            })
+          )
+      );
+
+      it.effect('never replaces a Serve route this worktree did not make', () =>
+        TestProviders.withWorktreeFixture((worktree, envFile) =>
+          Effect.gen(function* () {
+            const fileSystem = yield* FileSystem.FileSystem;
+            const served: Array<number> = [];
+            yield* writeMainEnvironment(worktree, fileSystem);
+            yield* fileSystem.writeFileString(
+              worktree.envFilePath,
+              'VITE_DEV_SERVER_PORT=5175\n'
+            );
+
+            const configured = yield* configureWith(
+              worktree,
+              envFile,
+              tailnet(served, { routed: new Set([5175]) })
+            );
+
+            expect(served).toStrictEqual([]);
+            expect(configured?.redirectUris).toStrictEqual([
+              'http://localhost:5175/callback',
+            ]);
+            const values = yield* envFile.read(worktree.envFilePath);
+            expect(values.has(Domain.FRONTEND_TAILNET_HOST_KEY)).toBe(false);
+          })
+        )
+      );
+
+      it.effect('serves again the route it recorded on a rerun', () =>
+        TestProviders.withWorktreeFixture((worktree, envFile) =>
+          Effect.gen(function* () {
+            const fileSystem = yield* FileSystem.FileSystem;
+            const served: Array<number> = [];
+            yield* writeMainEnvironment(worktree, fileSystem);
+            yield* fileSystem.writeFileString(
+              worktree.envFilePath,
+              `VITE_DEV_SERVER_PORT=5175\n${Domain.FRONTEND_TAILNET_HOST_KEY}=${HOST}\n`
+            );
+
+            yield* configureWith(
+              worktree,
+              envFile,
+              tailnet(served, { routed: new Set([5175]) })
+            );
+
+            expect(served).toStrictEqual([5175]);
+          })
+        )
+      );
+
+      it.effect(
+        'keeps the recorded address when a rerun cannot reach Tailscale',
+        () =>
+          TestProviders.withWorktreeFixture((worktree, envFile) =>
+            Effect.gen(function* () {
+              const fileSystem = yield* FileSystem.FileSystem;
+              yield* writeMainEnvironment(worktree, fileSystem);
+              yield* fileSystem.writeFileString(
+                worktree.envFilePath,
+                `VITE_DEV_SERVER_PORT=5175\n${Domain.FRONTEND_TAILNET_HOST_KEY}=${HOST}\n`
+              );
+
+              yield* runSetup(worktree, envFile);
+
+              const values = yield* envFile.read(worktree.envFilePath);
+              expect(values.get(Domain.FRONTEND_TAILNET_HOST_KEY)).toBe(HOST);
+            })
+          )
+      );
+
+      it.effect('drops an address the main checkout records', () =>
+        TestProviders.withWorktreeFixture((worktree, envFile) =>
+          Effect.gen(function* () {
+            const fileSystem = yield* FileSystem.FileSystem;
+            yield* writeMainEnvironment(worktree, fileSystem);
+            yield* envFile.upsert(worktree.mainEnvFilePath, [
+              [Domain.FRONTEND_TAILNET_HOST_KEY, HOST],
+            ]);
+
+            yield* runSetup(worktree, envFile);
+
+            const values = yield* envFile.read(worktree.envFilePath);
+            expect(values.has(Domain.FRONTEND_TAILNET_HOST_KEY)).toBe(false);
+          })
+        )
+      );
+
+      it.effect('finishes on localhost when Serve is not enabled', () =>
+        TestProviders.withWorktreeFixture((worktree, envFile) =>
+          Effect.gen(function* () {
+            const fileSystem = yield* FileSystem.FileSystem;
+            yield* writeMainEnvironment(worktree, fileSystem);
+            yield* fileSystem.writeFileString(
+              worktree.envFilePath,
+              'VITE_DEV_SERVER_PORT=5175\n'
+            );
+
+            const configured = yield* configureWith(worktree, envFile, {
+              ...tailnet([]),
+              serve: () =>
+                Effect.fail(
+                  new TailscaleCli.TailscaleCliError({
+                    message: 'Serve is not enabled on your tailnet.',
+                  })
+                ),
+            });
+
+            expect(configured?.corsOrigins).toStrictEqual([
+              'http://localhost:5175',
+            ]);
+            const values = yield* envFile.read(worktree.envFilePath);
+            expect(values.has(Domain.FRONTEND_TAILNET_HOST_KEY)).toBe(false);
+          })
+        )
+      );
+
+      it.effect('assigns a new port no Serve route holds', () =>
+        TestProviders.withWorktreeFixture((worktree, envFile) =>
+          Effect.gen(function* () {
+            const fileSystem = yield* FileSystem.FileSystem;
+            const candidate = Domain.derivePortCandidate(worktree.worktreeId);
+            yield* writeMainEnvironment(worktree, fileSystem);
+
+            yield* configureWith(
+              worktree,
+              envFile,
+              tailnet([], { held: new Set([candidate]) })
+            );
+
+            const port = yield* envFile.readValue(
+              worktree.envFilePath,
+              'VITE_DEV_SERVER_PORT'
+            );
+            expect(Option.getOrThrow(port)).not.toBe(String(candidate));
+          })
+        )
+      );
+    });
 
     it.effect(
       'subscribes the Convex site URL to the WorkOS events Convex handles',
