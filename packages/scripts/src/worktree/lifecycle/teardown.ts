@@ -63,19 +63,23 @@ const teardownWorktree = Effect.fn('teardownWorktree')(function* (
   // never the project default, the main checkout's selection or one since
   // promoted to production.
   const reference = Domain.convexReference(worktreeId);
-  // A selection names its deployment last, as in `dev:calm-otter-1`, which is
-  // how the Convex CLI reads it too.
+  // A selection names its deployment last, as in `dev:calm-otter-1 # team: …`,
+  // where the Convex CLI appends the comment.
   const selectedName = Option.getOrUndefined(
     yield* envFile.readValue(envFilePath, 'CONVEX_DEPLOYMENT')
   )
-    ?.split(':')
+    ?.split('#')[0]
+    ?.trim()
+    .split(':')
     .at(-1);
   const mainName = Predicate.isUndefined(selectedName)
     ? undefined
     : Option.getOrUndefined(
         yield* envFile.readValue(worktree.mainEnvFilePath, 'CONVEX_DEPLOYMENT')
       )
-        ?.split(':')
+        ?.split('#')[0]
+        ?.trim()
+        .split(':')
         .at(-1);
   const isOwnSelection =
     Predicate.isNotUndefined(selectedName) &&

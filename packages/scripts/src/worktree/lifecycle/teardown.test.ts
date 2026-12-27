@@ -211,6 +211,15 @@ layer(TestProviders.worktreeFixtureLayer)('teardownWorktree', (it) => {
       })
     );
 
+    it.effect('deletes its deployment selected with a trailing comment', () =>
+      Effect.gen(function* () {
+        const run = yield* deletedBy({
+          selection: 'dev:calm-otter-1 # team: acme, project: pets',
+        });
+        expect(run.deleted).toStrictEqual(['calm-otter-1']);
+      })
+    );
+
     it.effect('deletes nothing during dry-run', () =>
       Effect.gen(function* () {
         const run = yield* deletedBy({ dryRun: true });
@@ -230,6 +239,10 @@ layer(TestProviders.worktreeFixtureLayer)('teardownWorktree', (it) => {
       [
         'is selected by the main checkout by bare name',
         { mainSelection: 'calm-otter-1' },
+      ],
+      [
+        'is selected by the main checkout with a trailing comment',
+        { mainSelection: 'dev:calm-otter-1 # team: acme, project: pets' },
       ],
       [
         'is selected by the main checkout under a doubled kind',
